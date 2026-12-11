@@ -1,0 +1,14 @@
+LW fast login, Copyright 2026 LoveWoo. GPL-2.0-or-later.
+
+Facebook and Google SVG logo paths were extracted from the user-supplied
+Nextend Social Login 3.1.26 package (Nextendweb, GPLv2 or later).
+They are used solely to identify the respective sign-in providers.
+Source: https://wordpress.org/plugins/nextend-facebook-connect/
+
+Facebook and Google are trademarks of their respective owners.
+The software license does not grant trademark rights or imply endorsement.
+
+WooCommerce native form names, hooks and button classes are preserved for integration.
+Reference: https://woocommerce.github.io/code-reference/files/woocommerce-templates-myaccount-form-login.html
+The two supplied plugins were used for integration research; their SDKs, vendor
+directories and provider implementations are not bundled.
