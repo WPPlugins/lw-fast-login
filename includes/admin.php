@@ -120,15 +120,18 @@ final class Admin {
 				__( 'Ready %1$d/%2$d', 'lw-fast-login' ), $ready_count, count( $providers ) ), $ready_count > 0, true );
 		foreach ( $providers as $provider => $def ) {
 			$config = Settings::provider( $provider ); $saved = Settings::all()[ $provider ] ?? array();
+			$pro = 'line' === $provider && ! ( defined( 'LWFL_PRIVATE_BETA' ) && LWFL_PRIVATE_BETA );
 			$tested = get_option( 'lwfl_test_' . $provider, array() );
 			$result = is_array( $tested ) && ( $tested['fingerprint'] ?? '' ) === Settings::fingerprint( $config ) ? ( $tested['result'] ?? '' ) : '';
 			$status = 'pass' === $result ? ( $config['enabled'] ? __( 'Verified and enabled', 'lw-fast-login' ) : __( 'Verified and disabled', 'lw-fast-login' ) ) : ( 'fail' === $result ? __( 'Verification incomplete', 'lw-fast-login' ) : __( 'Untested', 'lw-fast-login' ) );
 			$prefix = 'lwfl-' . $provider;
 			$status_class = 'pass' === $result ? ( $config['enabled'] ? ' is-ready' : ' is-tested' ) : ( 'fail' === $result ? ' is-warning' : ' is-idle' );
-			echo '<details class="lwfl-provider lwfl-' . esc_attr( $provider ) . '"' . ( 'fail' === $result ? ' open' : '' ) . '><summary><img src="' . esc_url( Settings::icon_url( $def ) ) . '" alt="" width="28" height="28"><strong>' . esc_html( $def['name'] ) . '</strong><span class="lwfl-provider-status' . esc_attr( $status_class ) . '">' . esc_html( $status ) . '</span><span class="lwfl-row-chevron" aria-hidden="true"></span></summary><div class="lwfl-provider-fields">';
-			echo '<label class="lwfl-check"><input type="checkbox" name="lwfl_settings[' . esc_attr( $provider ) . '][enabled]" value="1" ' . checked( $config['enabled'], true, false ) . '> ' . esc_html( sprintf(
+			echo '<details class="lwfl-provider lwfl-' . esc_attr( $provider ) . ( $pro ? ' lwfl-provider-pro' : '' ) . '"' . ( 'fail' === $result ? ' open' : '' ) . '><summary><img src="' . esc_url( Settings::icon_url( $def ) ) . '" alt="" width="28" height="28"><strong>' . esc_html( $def['name'] ) . '</strong><span class="lwfl-provider-status' . esc_attr( $status_class ) . '">' . esc_html( $status ) . '</span>';
+			if ( $pro ) { echo '<span class="lwfl-pro-badge">Pro</span>'; }
+			echo '<span class="lwfl-row-chevron" aria-hidden="true"></span></summary><div class="lwfl-provider-fields">';
+			echo '<label class="lwfl-switch"><span>' . esc_html( sprintf(
 				/* translators: %s: social login provider name. */
-				__( 'Enable %s login', 'lw-fast-login' ), $def['name'] ) ) . '</label>';
+				__( 'Enable %s login', 'lw-fast-login' ), $def['name'] ) ) . '</span><input type="checkbox" role="switch" name="lwfl_settings[' . esc_attr( $provider ) . '][enabled]" value="1" ' . checked( $config['enabled'], true, false ) . '></label>';
 			echo '<p><label for="' . esc_attr( $prefix . '-id' ) . '">' . esc_html( $def['id'] ) . '</label><input id="' . esc_attr( $prefix . '-id' ) . '" type="text" name="lwfl_settings[' . esc_attr( $provider ) . '][id]" value="' . esc_attr( $config['id'] ) . '" autocomplete="off" spellcheck="false" maxlength="255"></p>';
 			echo '<p><label for="' . esc_attr( $prefix . '-secret' ) . '">' . esc_html( $def['secret'] ) . '</label><span class="lwfl-secret"><input id="' . esc_attr( $prefix . '-secret' ) . '" type="password" name="lwfl_settings[' . esc_attr( $provider ) . '][secret]" value="" autocomplete="new-password" placeholder="' . esc_attr( ! empty( $saved['secret'] ) ? __( 'Saved. Leave blank to keep the current value.', 'lw-fast-login' ) : '' ) . '"><button class="button lwfl-secret-toggle" type="button" aria-controls="' . esc_attr( $prefix . '-secret' ) . '" aria-label="' . esc_attr( sprintf(
 				/* translators: %s: social login provider name. */
@@ -144,17 +147,21 @@ final class Admin {
 			echo '<p><label for="' . esc_attr( $prefix . '-callback' ) . '">' . esc_html__( 'OAuth callback URL', 'lw-fast-login' ) . '</label><input id="' . esc_attr( $prefix . '-callback' ) . '" type="url" readonly value="' . esc_url( Providers::callback( $provider ) ) . '"></p>';
 			echo '<div class="lwfl-actions"><a class="button" href="' . esc_url( Flow::start_url( $provider, 'test' ) ) . '">' . esc_html__( 'Test login', 'lw-fast-login' ) . '</a><a href="' . esc_url( $def['console'] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Open developer console ↗', 'lw-fast-login' ) . '</a></div></div></details>';
 		}
+		if ( ! isset( $providers['line'] ) ) {
+			echo '<div class="lwfl-provider-pro lwfl-provider-locked"><label class="lwfl-switch"><span>' . esc_html__( 'LINE login', 'lw-fast-login' ) . '</span><span class="lwfl-pro-badge">Pro</span><input type="checkbox" role="switch" disabled aria-describedby="lwfl-line-pro-note"></label><p class="description" id="lwfl-line-pro-note">' . esc_html__( 'Available with the separate Pro add-on.', 'lw-fast-login' ) . '</p></div>';
+		}
 		echo '<p class="description">' . esc_html__( 'Existing members can verify their email once to connect a social account automatically.', 'lw-fast-login' ) . '</p>';
 		self::section_end();
 		$placements = Settings::placements();
 		if ( ! Support::woo() ) { $placements = array_intersect_key( $placements, array( 'wp_login' => true ) ); }
+		$selected_count = count( array_filter( $placements ) );
 		self::section_start( 'lwfl-placements', __( 'Display locations', 'lw-fast-login' ), sprintf(
 				/* translators: %d: number of enabled login locations. */
-				__( '%d locations selected', 'lw-fast-login' ), count( array_filter( $placements ) ) ), __( 'Choose locations', 'lw-fast-login' ), count( array_filter( $placements ) ) > 0, false, 'placements' );
+				__( '%d locations selected', 'lw-fast-login' ), $selected_count ), $selected_count > 0 ? __( 'Choose locations', 'lw-fast-login' ) : __( 'Setup needed', 'lw-fast-login' ), $selected_count > 0, false, 'placements' );
 		if ( Support::woo() ) {
 			echo '<div class="lwfl-place-group"><h4>' . esc_html__( 'WooCommerce · My Account', 'lw-fast-login' ) . '</h4>';
 			self::placement_control( 'my_account', __( 'WooCommerce My Account login page', 'lw-fast-login' ) );
-			echo '<div class="lwfl-place-child"><label class="lwfl-check"><input type="checkbox" name="lwfl_settings[automatic]" value="1" ' . checked( Settings::automatic(), true, false ) . '>' . esc_html__( 'Use the compact LW login on My Account', 'lw-fast-login' ) . '</label></div></div>';
+			echo '<div class="lwfl-place-child"><label class="lwfl-switch"><span>' . esc_html__( 'Use the compact LW login on My Account', 'lw-fast-login' ) . '</span><input type="checkbox" role="switch" name="lwfl_settings[automatic]" value="1" ' . checked( Settings::automatic(), true, false ) . '></label></div></div>';
 			echo '<div class="lwfl-place-group"><h4>' . esc_html__( 'WooCommerce · Checkout', 'lw-fast-login' ) . '</h4>';
 			self::placement_control( 'checkout_form', __( 'Inside the expanded checkout login form', 'lw-fast-login' ) );
 			self::placement_control( 'checkout_notice', __( 'Separate checkout notice', 'lw-fast-login' ) );
@@ -197,7 +204,7 @@ final class Admin {
 		echo '<footer class="lwfl-settings-footer"><div>' . esc_html__( 'Need help? Email support:', 'lw-fast-login' ) . ' <a href="mailto:info@lovewoo.tw">info@lovewoo.tw</a></div><div>' . esc_html__( 'For WordPress and WooCommerce member login. Checkout displays a sign-in prompt only.', 'lw-fast-login' ) . '</div><div>Copyright © LoveWoo. All rights reserved.</div></footer>';
 	}
 	private static function section_start( string $id, string $title, string $summary, string $badge, bool $ready, bool $open = false, string $summary_key = '' ): void {
-		echo '<details id="' . esc_attr( $id ) . '" class="lwfl-setting"' . ( $open ? ' open' : '' ) . '><summary><span class="lwfl-row-icon' . ( $ready ? ' is-ready' : '' ) . '" aria-hidden="true">' . ( $ready ? '&#10003;' : '&ndash;' ) . '</span><span class="lwfl-row-main"><strong>' . esc_html( $title ) . '</strong><small' . ( $summary_key ? ' data-lwfl-summary="' . esc_attr( $summary_key ) . '"' : '' ) . '>' . esc_html( $summary ) . '</small></span><span class="lwfl-row-badge">' . esc_html( $badge ) . '</span><span class="lwfl-row-chevron" aria-hidden="true"></span></summary><div class="lwfl-setting-body">';
+		echo '<details id="' . esc_attr( $id ) . '" class="lwfl-setting"' . ( $open ? ' open' : '' ) . '><summary><span class="lwfl-row-icon' . ( $ready ? ' is-ready' : '' ) . '" aria-hidden="true"></span><span class="lwfl-row-main"><strong>' . esc_html( $title ) . '</strong><small' . ( $summary_key ? ' data-lwfl-summary="' . esc_attr( $summary_key ) . '"' : '' ) . '>' . esc_html( $summary ) . '</small></span><span class="lwfl-row-badge">' . esc_html( $badge ) . '</span><span class="lwfl-row-chevron" aria-hidden="true"></span></summary><div class="lwfl-setting-body">';
 	}
 	private static function section_end(): void { echo '</div></details>'; }
 	private static function placement_control( string $name, string $label ): void {
@@ -223,7 +230,7 @@ final class Admin {
 		$style = Settings::button_style();
 		$saved = Settings::all()['button_labels'] ?? array();
 		$saved = is_array( $saved ) ? $saved : array();
-		self::section_start( 'lwfl-buttons', __( 'Login buttons', 'lw-fast-login' ), 'solid' === $style ? __( 'Solid brand color with customizable text', 'lw-fast-login' ) : __( 'Rounded outline with customizable text', 'lw-fast-login' ), __( 'Live preview', 'lw-fast-login' ), true, false, 'buttons' );
+		self::section_start( 'lwfl-buttons', __( 'Login buttons', 'lw-fast-login' ), 'solid' === $style ? __( 'Solid brand color with customizable text', 'lw-fast-login' ) : __( 'Rounded outline with customizable text', 'lw-fast-login' ), __( 'Live preview', 'lw-fast-login' ), false, false, 'buttons' );
 		echo '<p class="description">' . esc_html__( 'The email button stays outlined to distinguish it from social buttons.', 'lw-fast-login' ) . '</p>';
 		echo '<fieldset class="lwfl-button-styles"><legend>' . esc_html__( 'Button design', 'lw-fast-login' ) . '</legend><div class="lwfl-button-options">';
 		foreach ( array( 'classic' => 'classic' === $style ? __( 'Rounded outline (current style)', 'lw-fast-login' ) : __( 'Rounded outline', 'lw-fast-login' ), 'solid' => __( 'Solid brand color', 'lw-fast-login' ) ) as $name => $title ) {
@@ -317,7 +324,7 @@ final class Admin {
 	private static function turnstile_summary( array $config ): array {
 		$ready = $config['enabled'] && 'pass' === self::turnstile_result( $config );
 		$label = __( 'Disabled', 'lw-fast-login' );
-		if ( $config['enabled'] ) { $label = $ready ? __( 'Test passed', 'lw-fast-login' ) : __( 'Verification pending', 'lw-fast-login' ); }
+		if ( $config['enabled'] ) { $label = $ready ? __( 'Test passed', 'lw-fast-login' ) : __( 'Setup needed', 'lw-fast-login' ); }
 		return array( 'ready' => $ready, 'label' => $label );
 	}
 
@@ -325,7 +332,7 @@ final class Admin {
 		$config = Settings::turnstile(); $saved = Settings::all()['turnstile'] ?? array();
 		$summary = self::turnstile_summary( $config );
 		self::section_start( 'lwfl-captcha', __( 'Human verification', 'lw-fast-login' ), $config['enabled'] ? __( 'Built-in Turnstile is selected for email login and registration.', 'lw-fast-login' ) : __( 'Built-in Turnstile is off. Enable it to protect email login and registration.', 'lw-fast-login' ), $summary['label'], $summary['ready'], ( $config['enabled'] && '' === $config['secret'] ) || function_exists( 'cfturnstile_settings_redirect' ), 'captcha' );
-		echo '<label class="lwfl-check"><input type="checkbox" name="lwfl_settings[turnstile][enabled]" value="1" ' . checked( $config['enabled'], true, false ) . '>' . esc_html__( 'Enable built-in Cloudflare Turnstile', 'lw-fast-login' ) . '</label>';
+		echo '<label class="lwfl-switch"><span>' . esc_html__( 'Enable built-in Cloudflare Turnstile', 'lw-fast-login' ) . '</span><input type="checkbox" role="switch" name="lwfl_settings[turnstile][enabled]" value="1" ' . checked( $config['enabled'], true, false ) . '></label>';
 		echo '<p><label for="lwfl-turnstile-site">' . esc_html__( 'Site Key', 'lw-fast-login' ) . '</label><input id="lwfl-turnstile-site" type="text" name="lwfl_settings[turnstile][site_key]" value="' . esc_attr( $config['site_key'] ) . '" autocomplete="off" spellcheck="false" maxlength="255"></p>';
 		echo '<p><label for="lwfl-turnstile-secret">' . esc_html__( 'Secret Key', 'lw-fast-login' ) . '</label><input id="lwfl-turnstile-secret" type="password" name="lwfl_settings[turnstile][secret]" value="" autocomplete="new-password" placeholder="' . esc_attr( ! empty( $saved['secret'] ) ? __( 'Saved. Leave blank to keep the current value.', 'lw-fast-login' ) : '' ) . '"></p>';
 		if ( ! empty( $saved['secret'] ) ) { echo '<label class="lwfl-check lwfl-small"><input type="checkbox" name="lwfl_settings[turnstile][clear_secret]" value="1">' . esc_html__( 'Clear the saved Secret Key', 'lw-fast-login' ) . '</label>'; }

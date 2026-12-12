@@ -4,7 +4,7 @@ Tags: social login, google login, facebook login, woocommerce, turnstile
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -94,6 +94,10 @@ Provider credentials and temporary flow data are encrypted at rest with a key de
 The login report uses only local daily totals. It does not include member IDs, email addresses or IP addresses. Older daily aggregates are removed by WordPress scheduled cleanup. The plugin integrates with WordPress personal data export and erasure.
 
 == Changelog ==
+
+= 1.0.5 =
+* Improve the settings layout and display the LoveWoo plugin catalog below the settings.
+* Show the LINE add-on status within the social login settings.
 
 = 1.0.4 =
 * Sanitize nonce inputs before verification.

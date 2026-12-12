@@ -103,7 +103,6 @@
         const summary = data?.data?.summary;
         if (icon && badge && typeof summary?.ready === 'boolean' && typeof summary.label === 'string') {
           icon.classList.toggle('is-ready', summary.ready);
-          icon.textContent = summary.ready ? '✓' : '–';
           badge.textContent = summary.label;
         }
       } catch (_) { message(i18n.testNetwork, false); }
@@ -134,8 +133,11 @@
     const link = event.target.closest('.lwfl-catalog-open');
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    dialog.querySelector('h3').textContent = link.querySelector('img').alt;
-    dialog.querySelector('img').src = link.href;
+    const thumbnail = link.querySelector('img');
+    const artwork = dialog.querySelector('img');
+    dialog.querySelector('h3').textContent = thumbnail.alt;
+    artwork.alt = thumbnail.alt;
+    artwork.src = link.href;
     dialog.showModal();
   });
   dialog.querySelector('button').addEventListener('click', () => dialog.close());
