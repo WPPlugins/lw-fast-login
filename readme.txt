@@ -4,7 +4,7 @@ Tags: social login, google login, facebook login, woocommerce, turnstile
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.0.7
+Stable tag: 1.0.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -112,6 +112,9 @@ Provider credentials and temporary flow data are encrypted at rest with a key de
 Each site stores the last recorded login method per account. Linked member counts use current connections. The sign-in count uses local daily totals. It does not include member IDs, email addresses or IP addresses. Older daily aggregates are removed by WordPress scheduled cleanup. The plugin integrates with WordPress personal data export and erasure.
 
 == Changelog ==
+
+= 1.0.8 =
+* Include Traditional Chinese for the login forms and settings. WordPress language packs take priority when available.
 
 = 1.0.7 =
 * Verify the matching WooCommerce form before restoring sign-in and registration fields.
