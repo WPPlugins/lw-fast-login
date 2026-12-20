@@ -5,7 +5,12 @@ Nextend Social Login 3.1.26 package (Nextendweb, GPLv2 or later).
 They are used solely to identify the respective sign-in providers.
 Source: https://wordpress.org/plugins/nextend-facebook-connect/
 
-Facebook and Google are trademarks of their respective owners.
+assets/LINE_Brand_icon.png is the unchanged LINE brand icon used only
+for the static Pro notice in the admin settings.
+Source: https://www.line.me/static/logo/top/LINE_Brand_icon.zip
+Brand guidance: https://www.line.me/en/logo
+
+Facebook, Google and LINE are trademarks of their respective owners.
 The software license does not grant trademark rights or imply endorsement.
 
 WooCommerce native form names, hooks and button classes are preserved for integration.

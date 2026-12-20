@@ -18,11 +18,12 @@
   const form = settings?.closest('form');
   const account = settings?.querySelector('[data-lwfl-preview-style]');
   const mobile = settings?.querySelector('[data-lwfl-preview-mobile]');
+  const menuTarget = settings?.querySelector('#lwfl-menu-target');
   const syncPreview = () => {
     if (!form || !settings) return;
     const buttonStyle = form.querySelector('input[name="lwfl_settings[button_style]"]:checked');
     const mobileDesign = form.querySelector('input[name="lwfl_settings[mobile_design]"]:checked');
-    const selectedPlaces = form.querySelectorAll('input[type="checkbox"][name^="lwfl_settings[placements]"]:checked').length;
+    const selectedPlaces = form.querySelectorAll('input[type="checkbox"][name^="lwfl_settings[placements]"]:checked').length + (menuTarget?.value ? 1 : 0);
     const placementSummary = settings.querySelector('[data-lwfl-summary="placements"]');
     const buttonSummary = settings.querySelector('[data-lwfl-summary="buttons"]');
     const captchaSummary = settings.querySelector('[data-lwfl-summary="captcha"]');
@@ -51,6 +52,7 @@
     if (account) account.hidden = position !== 'account';
     if (mobile) mobile.hidden = position !== 'mobile';
   };
+  menuTarget?.addEventListener('change', () => activatePreview('mobile'));
   settings?.querySelectorAll('.lwfl-mobile-design input[type="radio"]').forEach(radio => {
     const showMobile = () => activatePreview('mobile');
     radio.addEventListener('click', showMobile);

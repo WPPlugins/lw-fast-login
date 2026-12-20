@@ -3,7 +3,16 @@ namespace LWFL;
 defined( 'ABSPATH' ) || exit;
 
 final class Flow {
-	public static function hooks(): void { add_action( 'template_redirect', array( __CLASS__, 'dispatch' ), 0 ); }
+	public const LOGIN_CONTEXT_VERSION = 1;
+	private static ?string $facebook_error = null;
+
+	public static function hooks(): void {
+		// WordPress can remove 'error' from the home-page callback during WP::parse_request().
+		if ( 'callback' === Support::input( 'lwfl' ) && 'facebook' === Support::input( 'provider' ) ) {
+			self::$facebook_error = isset( $_GET['error'] ) ? Support::input( 'error' ) : null;
+		}
+		add_action( 'template_redirect', array( __CLASS__, 'dispatch' ), 0 );
+	}
 	public static function start_url( string $provider, string $mode = 'login', string $return = '' ): string {
 		$args = array( 'provider' => $provider, 'mode' => $mode, 'return' => Support::redirect( $return ?: Support::account() ) );
 		if ( 'login' !== $mode ) { $args['_wpnonce'] = wp_create_nonce( 'lwfl_' . $mode . '_' . $provider ); }
@@ -33,8 +42,18 @@ final class Flow {
 		if ( ! Store::rate( 'begin' ) ) { View::message( __( 'Too many sign-in attempts. Try again in a moment.', 'lw-fast-login' ) ); }
 		$id = Support::random(); $browser = Support::random();
 		$state = array( 'provider' => $provider, 'mode' => $mode, 'uid' => get_current_user_id(), 'session' => hash( 'sha256', wp_get_session_token() ), 'browser' => hash( 'sha256', $browser ), 'fingerprint' => Settings::fingerprint( $config ), 'return' => Support::redirect( Support::input( 'return' ) ), 'nonce' => Support::random(), 'verifier' => Support::random(), 'expires' => time() + 600 );
+		if ( 'login' === $mode ) {
+			try {
+				$state['context'] = apply_filters( 'lwfl_login_context', array(), $provider );
+			} catch ( \Throwable $ignored ) {
+				$state['context'] = array();
+			}
+		}
 		self::save( $id, $state );
 		Support::cookie( $id, $browser, $state['expires'] );
+		if ( ! empty( $state['context'] ) ) {
+			do_action( 'lwfl_before_authorization', $provider, $id, $state['context'] );
+		}
 		wp_redirect( Providers::authorization( $provider, $config, $state, $id ) ); // Fixed provider origins only.
 		exit;
 	}
@@ -56,6 +75,21 @@ final class Flow {
 			return $state;
 		} );
 	}
+	private static function callback_error( string $provider, string $mode ): ?\WP_Error {
+		if ( 'facebook' === $provider ) {
+			$error = self::$facebook_error ?? ( isset( $_GET['error'] ) ? Support::input( 'error' ) : null );
+			if ( null === $error && ! isset( $_GET['error_reason'] ) && ! isset( $_GET['error_code'] ) && ! isset( $_GET['error_description'] ) ) { return null; }
+			// access_denied alone does not identify who denied the request.
+			$cancelled = ! isset( $_GET['code'] ) && 'user_denied' === Support::input( 'error_reason' )
+				&& ( null === $error || 'access_denied' === $error )
+				&& ( ! isset( $_GET['error_code'] ) || '200' === Support::input( 'error_code' ) );
+			if ( ! $cancelled ) { return Support::error( __( 'Facebook authorization was not completed. Try again or choose another method.', 'lw-fast-login' ) ); }
+			if ( 'login' === $mode ) { return Support::error( __( 'Facebook sign-in cancelled. Try again or choose another method.', 'lw-fast-login' ) ); }
+		} elseif ( ! Support::input( 'error' ) ) {
+			return null;
+		}
+		return Support::error( __( 'Sign-in was cancelled. Choose another method or try again.', 'lw-fast-login' ) );
+	}
 	private static function callback(): void {
 		if ( 'GET' !== Support::request_method() ) { View::message( __( 'Invalid callback method.', 'lw-fast-login' ) ); }
 		$provider = Support::input( 'provider' );
@@ -64,7 +98,7 @@ final class Flow {
 		if ( is_wp_error( $state ) ) { View::message( $state->get_error_message() ); }
 		if ( 'test' !== $state['mode'] && ! Settings::ready( $provider ) ) { View::message( __( 'This login method has been disabled.', 'lw-fast-login' ) ); }
 		$config = Settings::provider( $provider );
-		$identity = Support::input( 'error' ) ? Support::error( __( 'Sign-in was cancelled. Choose another method or try again.', 'lw-fast-login' ) ) : Providers::exchange( $provider, $config, $state, Support::input( 'code' ) );
+		$identity = self::callback_error( $provider, $state['mode'] ) ?? Providers::exchange( $provider, $config, $state, Support::input( 'code' ) );
 		if ( 'test' === $state['mode'] ) {
 			if ( ! current_user_can( 'manage_options' ) ) { View::message( __( 'You do not have permission to verify these settings.', 'lw-fast-login' ) ); }
 			update_option( 'lwfl_test_' . $provider, array( 'fingerprint' => $state['fingerprint'], 'result' => is_wp_error( $identity ) ? 'fail' : 'pass', 'time' => time() ), false );
@@ -77,11 +111,12 @@ final class Flow {
 			if ( function_exists( 'wc_add_notice' ) ) { wc_add_notice( __( 'Social account connected.', 'lw-fast-login' ) ); }
 			wp_safe_redirect( Support::connections_url() ); exit;
 		}
+		if ( ! empty( $state['context'] ) ) { $identity['context'] = $state['context']; }
 		$user_id = Store::find( $identity );
-		if ( $user_id ) { self::finish( $user_id, $state['return'], $provider ); }
+		if ( $user_id ) { self::finish( $user_id, $state['return'], $identity ); }
 		if ( ! empty( $identity['verified'] ) && is_email( $identity['email'] ) && ! email_exists( $identity['email'] ) ) {
 			$result = self::register( $identity );
-			if ( ! is_wp_error( $result ) ) { self::finish( $result, $state['return'], $provider ); }
+			if ( ! is_wp_error( $result ) ) { self::finish( $result, $state['return'], $identity ); }
 		}
 		// Keep only verified profile data; OAuth access/refresh/ID tokens are discarded.
 		$ticket = Support::random(); $browser = Support::random();
@@ -152,8 +187,34 @@ final class Flow {
 		}
 		return $signed_in;
 	}
-	private static function finish( int $user_id, string $return, string $provider ): void {
-		$result = self::authenticate( $user_id, $provider );
+	/** Only the verified callback and consumed email challenge enter this path. */
+	private static function verified_login( int $user_id, array $identity ) {
+		$provider = $identity['provider'];
+		$mark = null;
+		try {
+			$mark = apply_filters( 'lwfl_login_session_marker', null, $user_id, $provider, Store::key( $identity ), $identity['context'] ?? array() );
+			if ( ! $mark instanceof \Closure ) { $mark = null; }
+		} catch ( \Throwable $ignored ) {
+			// An optional integration cannot block sign-in.
+		}
+		if ( $mark ) { add_filter( 'attach_session_information', $mark, 10, 2 ); }
+		try {
+			$result = self::authenticate( $user_id, $provider );
+		} finally {
+			if ( $mark ) { remove_filter( 'attach_session_information', $mark ); }
+		}
+		if ( $result instanceof \WP_User && $user_id === $result->ID ) {
+			try {
+				// Public event carries only the provider slug. Never expose the profile or token.
+				do_action( 'lwfl_social_login_succeeded', $provider );
+			} catch ( \Throwable $ignored ) {
+				// An optional listener must not interrupt a successful sign-in.
+			}
+		}
+		return $result;
+	}
+	private static function finish( int $user_id, string $return, array $identity ): void {
+		$result = self::verified_login( $user_id, $identity );
 		if ( is_wp_error( $result ) ) { View::message( $result->get_error_message() ); }
 		wp_safe_redirect( Support::redirect( $return ) ); exit;
 	}
@@ -167,7 +228,7 @@ final class Flow {
 			$result = self::complete_step( $id );
 			if ( is_wp_error( $result ) ) { $error = $result->get_error_message(); }
 			elseif ( ! empty( $result['linked'] ) ) { if ( function_exists( 'wc_add_notice' ) ) { wc_add_notice( __( 'Social account connected.', 'lw-fast-login' ) ); } wp_safe_redirect( Support::redirect( $result['return'] ) ); exit; }
-			elseif ( isset( $result['user_id'] ) ) { self::finish( $result['user_id'], $result['return'], $provider ); }
+			elseif ( isset( $result['user_id'] ) ) { self::finish( $result['user_id'], $result['return'], $pending['identity'] ); }
 			$pending = self::load( $id );
 			if ( is_wp_error( $pending ) ) { View::message( $pending->get_error_message() ); }
 		}
@@ -214,7 +275,7 @@ final class Flow {
 						if ( $owner && $owner !== $existing ) { return Support::error( __( 'This social account is connected to another member.', 'lw-fast-login' ) ); }
 						$bound = Store::bind( $p['identity'], $existing );
 						if ( is_wp_error( $bound ) ) { return $bound; }
-						$login = self::authenticate( $existing, $p['identity']['provider'] );
+						$login = self::verified_login( $existing, $p['identity'] );
 						if ( is_wp_error( $login ) ) {
 							if ( ! $owner && ! Store::remove( Store::key( $p['identity'] ), $existing ) ) { return Support::error( __( 'The social account could not be connected. Contact the site administrator.', 'lw-fast-login' ) ); }
 							return $login;

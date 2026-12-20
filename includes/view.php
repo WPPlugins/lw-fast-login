@@ -6,16 +6,19 @@ final class View {
 	private static int $instance = 0;
 	public static function hooks(): void {
 		add_shortcode( 'lw_fast_login', array( __CLASS__, 'shortcode' ) );
+		add_filter( 'wp_nav_menu_items', array( __CLASS__, 'menu_items' ), 20, 2 );
+		add_action( 'wp_enqueue_scripts', static function () {
+			if ( Support::woo() && ( is_account_page() || is_checkout() ) ) { self::assets(); return; }
+			if ( is_user_logged_in() ) { return; }
+			$sidebar = Support::woo() && function_exists( 'woostify_sidebar_menu_action' ) && Settings::placement( 'mobile_menu' );
+			if ( ( Settings::menu_id() || $sidebar ) && self::has_ready_provider() ) { self::styles(); }
+		} );
 		if ( Support::woo() ) {
 			add_filter( 'wc_get_template', array( __CLASS__, 'template' ), 20, 2 );
 			add_action( 'woocommerce_login_form_end', array( __CLASS__, 'extra_buttons' ) );
 			add_action( 'woocommerce_before_checkout_form', array( __CLASS__, 'checkout_notice' ), 9 );
 			add_action( 'woostify_sidebar_account_after', array( __CLASS__, 'mobile_menu_buttons' ) );
 			add_action( 'woocommerce_after_edit_account_form', array( __CLASS__, 'connections' ) );
-			add_action( 'wp_enqueue_scripts', static function () {
-				if ( is_account_page() || is_checkout() ) { self::assets(); }
-				elseif ( function_exists( 'woostify_sidebar_menu_action' ) && ! is_user_logged_in() && Settings::placement( 'mobile_menu' ) && self::has_ready_provider() ) { self::styles(); }
-			} );
 		}
 		add_action( 'login_form', array( __CLASS__, 'wp_buttons' ) );
 		add_action( 'register_form', array( __CLASS__, 'wp_buttons' ) );
@@ -40,6 +43,7 @@ final class View {
 	}
 	public static function shortcode( $atts = array() ): string {
 		$atts = shortcode_atts( array( 'view' => 'full' ), $atts, 'lw_fast_login' );
+		if ( 'icons' === $atts['view'] ) { return self::icons(); }
 		if ( is_user_logged_in() ) { return '<a href="' . esc_url( Support::woo() ? Support::account() : Support::connections_url() ) . '">' . esc_html__( 'Go to My Account', 'lw-fast-login' ) . '</a>'; }
 		self::assets(); ob_start();
 		if ( 'social' === $atts['view'] ) { echo '<div class="lwfl">'; self::buttons(); echo '</div>'; }
@@ -78,12 +82,29 @@ final class View {
 		self::buttons( 'login', wc_get_checkout_url() );
 		echo '</section>';
 	}
+	public static function menu_items( $items, $args ) {
+		$id = Settings::menu_id();
+		if ( ! $id || is_admin() || is_user_logged_in() || empty( $args->menu ) || str_contains( $items, 'lwfl-mobile-menu' ) ) { return $items; }
+		// WordPress may pass a term, ID, slug or name, including a resolved theme location.
+		$menu = wp_get_nav_menu_object( $args->menu );
+		if ( ! $menu || (int) ( $menu->term_id ?? 0 ) !== $id ) { return $items; }
+		$buttons = self::icons();
+		return '' === $buttons ? $items : $items . '<li class="menu-item lwfl-menu-item">' . $buttons . '</li>';
+	}
 	public static function mobile_menu_buttons(): void {
-		if ( is_user_logged_in() || ! Settings::placement( 'mobile_menu' ) || ! self::has_ready_provider() ) { return; }
+		if ( ! Settings::menu_id() && Settings::placement( 'mobile_menu' ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in icons() and buttons().
+			echo self::icons();
+		}
+	}
+	private static function icons(): string {
+		if ( is_user_logged_in() || ! self::has_ready_provider() ) { return ''; }
+		ob_start();
 		self::styles();
-		echo '<div class="lwfl lwfl-mobile-menu" aria-label="' . esc_attr__( 'Quick social sign-in', 'lw-fast-login' ) . '">';
+		echo '<div class="lwfl lwfl-mobile-menu" role="group" aria-label="' . esc_attr__( 'Quick social sign-in', 'lw-fast-login' ) . '">';
 		self::buttons( 'login', Support::account(), true );
 		echo '</div>';
+		return ob_get_clean();
 	}
 	private static function has_ready_provider(): bool { foreach ( array_keys( Settings::available() ) as $provider ) { if ( Settings::ready( $provider ) ) { return true; } } return false; }
 	public static function wp_buttons(): void { if ( ! Settings::placement( 'wp_login' ) || ! self::has_ready_provider() ) { return; } self::assets(); echo '<div class="lwfl lwfl-inline">'; self::buttons( 'login', Support::redirect( Support::input( 'redirect_to' ) ) ); echo '</div>'; }
@@ -159,6 +180,7 @@ final class View {
 				/* translators: %s: social login provider name. */
 				__( 'Connect %s', 'lw-fast-login' ), $def['name'] ) ) . '</a></p>'; }
 		}
+		do_action( 'lwfl_connection_controls' );
 		echo '</section>';
 	}
 }

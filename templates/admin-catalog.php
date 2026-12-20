@@ -36,7 +36,7 @@ $lwfl_catalog_catalog = array(
 	</div>
 	<div class="lwfl-catalog-grid">
 		<?php foreach ( $lwfl_catalog_catalog as list( $lwfl_catalog_edition, $lwfl_catalog_slug, $lwfl_catalog_name, $lwfl_catalog_url ) ) : ?>
-			<?php $lwfl_catalog_image = LWFL_URL . 'assets/catalog/' . $lwfl_catalog_slug . '-mini-banner.webp'; ?>
+			<?php $lwfl_catalog_image = LWFL_URL . 'assets/catalog/' . $lwfl_catalog_slug . ( preg_match( '/^zh(?:[-_]|$)/i', determine_locale() ) ? '-mini-banner.webp' : '-mini-banner-en.webp' ); ?>
 			<article class="lwfl-catalog-card" data-edition="<?php echo esc_attr( $lwfl_catalog_edition ); ?>">
 				<a class="lwfl-catalog-open" href="<?php echo esc_url( $lwfl_catalog_image ); ?>"><img src="<?php echo esc_url( $lwfl_catalog_image ); ?>" alt="<?php echo esc_attr( $lwfl_catalog_name ); ?>" loading="lazy" decoding="async" width="600" height="300"></a>
 				<?php if ( $lwfl_catalog_url ) : ?>

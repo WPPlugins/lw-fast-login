@@ -38,13 +38,20 @@ final class LoginStats {
 		global $wpdb;
 		$previous = $wpdb->suppress_errors();
 		try {
-			$wpdb->query( $wpdb->prepare(
+			$written = $wpdb->query( $wpdb->prepare(
 				'INSERT INTO %i (login_day, provider, successes) VALUES (%s, %s, 1)
 				ON DUPLICATE KEY UPDATE successes = successes + 1',
 				self::table(), current_datetime()->format( 'Y-m-d' ), $provider
 			) );
+		} catch ( \Throwable $ignored ) {
+			$written = false;
 		} finally {
 			$wpdb->suppress_errors( $previous );
+		}
+		try {
+			do_action( 'lwfl_login_count_result', $provider, $written > 0 );
+		} catch ( \Throwable $ignored ) {
+			// Reporting must never prevent a verified login.
 		}
 	}
 
@@ -54,20 +61,23 @@ final class LoginStats {
 		$today = current_datetime();
 		$previous = $wpdb->suppress_errors();
 		try {
-			$rows = $wpdb->get_results( $wpdb->prepare(
+			$rows = $wpdb->query( $wpdb->prepare(
 				'SELECT provider, SUM(successes) AS total FROM %i WHERE login_day BETWEEN %s AND %s GROUP BY provider',
 				self::table(), $today->modify( '-29 days' )->format( 'Y-m-d' ), $today->format( 'Y-m-d' )
-			), ARRAY_A );
-			if ( $wpdb->last_error || ! is_array( $rows ) ) {
+			) );
+			if ( false === $rows || $wpdb->last_error ) {
 				return null;
 			}
+			$rows = $wpdb->last_result;
+		} catch ( \Throwable $ignored ) {
+			return null;
 		} finally {
 			$wpdb->suppress_errors( $previous );
 		}
 		$totals = array_fill_keys( array_keys( Settings::available() ), 0 );
 		foreach ( $rows as $row ) {
-			if ( isset( $totals[ $row['provider'] ] ) ) {
-				$totals[ $row['provider'] ] = (int) $row['total'];
+			if ( isset( $totals[ $row->provider ] ) ) {
+				$totals[ $row->provider ] = (int) $row->total;
 			}
 		}
 		return $totals;

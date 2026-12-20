@@ -4,7 +4,7 @@ Tags: social login, google login, facebook login, woocommerce, turnstile
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.0.5
+Stable tag: 1.0.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -14,17 +14,25 @@ Let customers sign in faster with Facebook or Google! Includes human verificatio
 
 Make sign-in faster and easier for customers. Add Facebook and Google sign-in to WordPress and WooCommerce.
 
-LINE sign-in is planned for Pro.
+LINE sign-in and optional Meta pixel integration require the standalone Pro edition.
 
 Works on standalone WordPress sites and WooCommerce stores. Customers can continue to sign in with their email and password.
 
 = Choose where social sign-in appears =
 
-Show buttons on WordPress login and registration pages, WooCommerce My Account, the classic checkout login form, or above the Checkout block.
+Show buttons on WordPress login and registration pages, WooCommerce My Account or above the Checkout block. On classic checkout, choose the expandable login form or a separate notice.
+
+Choose a classic WordPress menu to append square sign-in buttons on screens up to 1024px wide. With Woostify and WooCommerce, you can keep the original sidebar account position instead.
+
+Use `[lw_fast_login view="icons"]` anywhere shortcodes are supported. These icons use the same outline or solid style at any screen width. Only signed-out visitors see verified, enabled providers.
 
 = Customize your login buttons =
 
-Edit button labels and choose rounded outlines or a solid style. Use `[lw_fast_login]` to add a login area to a custom page.
+Edit button labels and choose rounded outlines or a solid style. Use `[lw_fast_login]` for the full login area or `[lw_fast_login view="social"]` for social buttons only.
+
+= Connect an existing account =
+
+Members can connect or disconnect a provider. When a social email matches an existing membership, the first connection requires verification.
 
 = Human verification =
 
@@ -32,15 +40,23 @@ Enable Cloudflare Turnstile to protect email sign-in and registration. Test your
 
 = Login statistics =
 
-View the last 30 days of successful social sign-ins by provider.
+Compare currently linked members with successful sign-ins over the last 30 days. Each member counts once per provider, even if they sign in several times. Linking alone does not count as a sign-in.
+
+= Find members by sign-in method =
+
+See connected providers and the last recorded login method in Users and WooCommerce Memberships. Filter by either column or both. Earlier login methods are not reconstructed.
 
 = Setup diagnostics =
 
-Check HTTPS, PHP OpenSSL, provider status, callback URLs, and the latest Turnstile test result.
+Check HTTPS, PHP OpenSSL, provider status, callback URLs, and the latest Turnstile test result. See when counting failed or resumed. Missed sign-ins are not added retroactively.
 
 = LINE sign-in｜🔒 Pro =
 
-Give customers the option to sign in with their LINE account. LINE sign-in is planned for the separate Pro edition.
+The standalone Pro edition lets customers sign in with LINE. The free plugin contains no LINE sign-in module.
+
+= Meta pixel integration｜🔒 Pro =
+
+With valid consent and a verified Facebook login, Pro can attach the Facebook Login ID to eligible events from SweetCode Pixel Manager Pro or PixelYourSite Free. Purchase matching is optional and requires consent covering purchases. Only the Pixel Manager integration supports matching on a later payment notification. The free edition includes neither integration.
 
 Facebook and Google sign-in require HTTPS, PHP OpenSSL and administrator-supplied credentials. Each provider must pass its test sign-in before its buttons appear. Administrators and other privileged accounts use their regular sign-in flow.
 
@@ -71,13 +87,15 @@ The checkout placement provides a sign-in entry, then returns the member to the 
 It validates WordPress and WooCommerce email sign-in and registration when enabled. Password reset, comments, checkout guest fields and arbitrary third-party forms are outside its scope. If Simple CAPTCHA with Cloudflare Turnstile already protects a form, its verification takes precedence for that form.
 
 = What happens to data when the plugin is removed? =
-Deactivation retains settings, bindings and counts. Deleting the plugin through WordPress removes its settings, identity bindings and counts. WordPress and WooCommerce accounts and orders remain.
+Deactivation retains settings, bindings and counts. Removing the last installed edition through WordPress removes its settings, identity bindings, login methods and counts. WordPress and WooCommerce accounts and orders remain.
 
 == Screenshots ==
 
 1. Facebook and Google sign-in, with the LINE option labeled Pro.
 2. Cloudflare Turnstile on the email sign-in form.
-3. 30-day social login statistics and setup diagnostics.
+3. Linked members, successful sign-ins in the last 30 days and setup diagnostics.
+4. Choose a mobile menu or use the icon shortcode with outline or solid square buttons.
+5. Filter users by connected accounts and last login method. Also works with WooCommerce Memberships.
 
 == External Services ==
 
@@ -91,9 +109,19 @@ Facebook, Google and Cloudflare are optional integrations. Login sends data to t
 
 Provider credentials and temporary flow data are encrypted at rest with a key derived from WordPress salts. A short-lived first-party cookie binds the flow to the browser. The plugin stores the social account identifier, app scope, WordPress user ID and linking timestamp. Access and refresh tokens are not retained. A short-lived, salted key derived from the visitor's IP is used locally for rate limiting. Verification messages are delivered by your site's configured email service.
 
-The login report uses only local daily totals. It does not include member IDs, email addresses or IP addresses. Older daily aggregates are removed by WordPress scheduled cleanup. The plugin integrates with WordPress personal data export and erasure.
+Each site stores the last recorded login method per account. Linked member counts use current connections. The sign-in count uses local daily totals. It does not include member IDs, email addresses or IP addresses. Older daily aggregates are removed by WordPress scheduled cleanup. The plugin integrates with WordPress personal data export and erasure.
 
 == Changelog ==
+
+= 1.0.7 =
+* Verify the matching WooCommerce form before restoring sign-in and registration fields.
+* Update member list query placeholders and prefix local variables.
+
+= 1.0.6 =
+* Add a choice of classic WordPress menu for mobile sign-in and the [lw_fast_login view="icons"] shortcode. Keep the original Woostify sidebar option.
+* Show linked members, last sign-in method and filters in Users and WooCommerce Memberships.
+* Compare linked members with 30-day sign-ins and flag counting issues in setup diagnostics.
+* Distinguish a cancelled Facebook sign-in from other authorization errors.
 
 = 1.0.5 =
 * Improve the settings layout and display the LoveWoo plugin catalog below the settings.

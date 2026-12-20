@@ -94,7 +94,9 @@ final class Store {
 	}
 	public static function remove( string $key, int $user_id ): bool {
 		global $wpdb;
-		return 1 === $wpdb->delete( self::table(), array( 'identity_key' => $key, 'user_id' => $user_id ), array( '%s', '%d' ) );
+		$removed = 1 === $wpdb->delete( self::table(), array( 'identity_key' => $key, 'user_id' => $user_id ), array( '%s', '%d' ) );
+		if ( $removed ) { do_action( 'lwfl_identity_removed', $user_id, $key ); }
+		return $removed;
 	}
 	/** Atomic option-name mutex. Conditional release cannot remove a newer owner's lock. */
 	public static function locked( string $resource, callable $work ) {

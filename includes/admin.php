@@ -14,7 +14,7 @@ final class Admin {
 		} else {
 			add_action( 'admin_menu', static function () {
 				add_options_page( 'LW fast login', 'LW fast login', 'manage_options', 'lw-fast-login', array( __CLASS__, 'standalone' ) );
-				add_menu_page( __( 'Connected social accounts', 'lw-fast-login' ), __( 'Connected social accounts', 'lw-fast-login' ), 'read', 'lwfl-connections', array( __CLASS__, 'connections_page' ), 'dashicons-admin-users', 72 );
+				add_menu_page( __( 'Connected social accounts', 'lw-fast-login' ), __( 'Connected social accounts', 'lw-fast-login' ), 'read', 'lwfl-connections', array( __CLASS__, 'connections_page' ), 'data:image/svg+xml;base64,' . base64_encode( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="7" r="4"/><path d="M2 20v-2a6 6 0 0 1 12 0v2M15 8h7m-3-3 3 3-3 3"/></svg>' ), 72 );
 			} );
 			add_action( 'admin_post_lwfl_save', array( __CLASS__, 'standalone_save' ) );
 		}
@@ -47,7 +47,7 @@ final class Admin {
 		add_filter( 'wp_privacy_personal_data_exporters', static function ( $exporters ) { $exporters['lwfl'] = array( 'exporter_friendly_name' => 'LW fast login', 'callback' => array( __CLASS__, 'export_data' ) ); return $exporters; } );
 		add_filter( 'wp_privacy_personal_data_erasers', static function ( $erasers ) { $erasers['lwfl'] = array( 'eraser_friendly_name' => 'LW fast login', 'callback' => array( __CLASS__, 'erase_data' ) ); return $erasers; } );
 		add_action( 'admin_init', static function () {
-			if ( function_exists( 'wp_add_privacy_policy_content' ) ) { wp_add_privacy_policy_content( 'LW fast login', __( 'When you use social login, this site exchanges authentication data with the selected Facebook or Google service. It stores the provider name, an app-specific identifier, and your social account identifier to link your membership. New members provide an email address for notifications and account recovery. The site does not retain social access tokens or refresh tokens after login. If built-in Turnstile is enabled, Cloudflare loads the verification widget and validates the submitted token. You can unlink a social account on your connected accounts page or request erasure of your personal data.', 'lw-fast-login' ) ); }
+			if ( function_exists( 'wp_add_privacy_policy_content' ) ) { wp_add_privacy_policy_content( 'LW fast login', __( 'When you use social login, this site exchanges authentication data with the selected Facebook or Google service. It stores the provider name, an app-specific identifier, and your social account identifier to link your membership. New members provide an email address for notifications and account recovery. The site does not retain social access tokens or refresh tokens after login. If built-in Turnstile is enabled, Cloudflare loads the verification widget and validates the submitted token. You can unlink a social account on your connected accounts page or request erasure of your personal data.', 'lw-fast-login' ) . ' ' . __( 'This site stores the last recorded login method for each account.', 'lw-fast-login' ) ); }
 		} );
 	}
 	public static function standalone(): void {
@@ -63,7 +63,7 @@ final class Admin {
 		if ( ! current_user_can( 'manage_options' ) ) { wp_die( esc_html__( 'You do not have permission to save these settings.', 'lw-fast-login' ) ); }
 		check_admin_referer( 'lwfl_save', 'lwfl_nonce' );
 		self::save();
-		wp_safe_redirect( self::url() ); exit;
+		wp_safe_redirect( apply_filters( 'lwfl_settings_redirect', self::url() ) ); exit;
 	}
 	public static function connections_page(): void {
 		if ( ! current_user_can( 'read' ) ) { return; }
@@ -120,14 +120,12 @@ final class Admin {
 				__( 'Ready %1$d/%2$d', 'lw-fast-login' ), $ready_count, count( $providers ) ), $ready_count > 0, true );
 		foreach ( $providers as $provider => $def ) {
 			$config = Settings::provider( $provider ); $saved = Settings::all()[ $provider ] ?? array();
-			$pro = 'line' === $provider && ! ( defined( 'LWFL_PRIVATE_BETA' ) && LWFL_PRIVATE_BETA );
 			$tested = get_option( 'lwfl_test_' . $provider, array() );
 			$result = is_array( $tested ) && ( $tested['fingerprint'] ?? '' ) === Settings::fingerprint( $config ) ? ( $tested['result'] ?? '' ) : '';
 			$status = 'pass' === $result ? ( $config['enabled'] ? __( 'Verified and enabled', 'lw-fast-login' ) : __( 'Verified and disabled', 'lw-fast-login' ) ) : ( 'fail' === $result ? __( 'Verification incomplete', 'lw-fast-login' ) : __( 'Untested', 'lw-fast-login' ) );
 			$prefix = 'lwfl-' . $provider;
 			$status_class = 'pass' === $result ? ( $config['enabled'] ? ' is-ready' : ' is-tested' ) : ( 'fail' === $result ? ' is-warning' : ' is-idle' );
-			echo '<details class="lwfl-provider lwfl-' . esc_attr( $provider ) . ( $pro ? ' lwfl-provider-pro' : '' ) . '"' . ( 'fail' === $result ? ' open' : '' ) . '><summary><img src="' . esc_url( Settings::icon_url( $def ) ) . '" alt="" width="28" height="28"><strong>' . esc_html( $def['name'] ) . '</strong><span class="lwfl-provider-status' . esc_attr( $status_class ) . '">' . esc_html( $status ) . '</span>';
-			if ( $pro ) { echo '<span class="lwfl-pro-badge">Pro</span>'; }
+			echo '<details class="lwfl-provider lwfl-' . esc_attr( $provider ) . '"' . ( 'fail' === $result ? ' open' : '' ) . '><summary><img src="' . esc_url( Settings::icon_url( $def ) ) . '" alt="" width="28" height="28"><strong>' . esc_html( $def['name'] ) . '</strong><span class="lwfl-provider-status' . esc_attr( $status_class ) . '">' . esc_html( $status ) . '</span>';
 			echo '<span class="lwfl-row-chevron" aria-hidden="true"></span></summary><div class="lwfl-provider-fields">';
 			echo '<label class="lwfl-switch"><span>' . esc_html( sprintf(
 				/* translators: %s: social login provider name. */
@@ -148,16 +146,22 @@ final class Admin {
 			echo '<div class="lwfl-actions"><a class="button" href="' . esc_url( Flow::start_url( $provider, 'test' ) ) . '">' . esc_html__( 'Test login', 'lw-fast-login' ) . '</a><a href="' . esc_url( $def['console'] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Open developer console ↗', 'lw-fast-login' ) . '</a></div></div></details>';
 		}
 		if ( ! isset( $providers['line'] ) ) {
-			echo '<div class="lwfl-provider-pro lwfl-provider-locked"><label class="lwfl-switch"><span>' . esc_html__( 'LINE login', 'lw-fast-login' ) . '</span><span class="lwfl-pro-badge">Pro</span><input type="checkbox" role="switch" disabled aria-describedby="lwfl-line-pro-note"></label><p class="description" id="lwfl-line-pro-note">' . esc_html__( 'Available with the separate Pro add-on.', 'lw-fast-login' ) . '</p></div>';
+			echo '<aside class="lwfl-provider-pro lwfl-provider-locked"><img src="' . esc_url( LWFL_URL . 'assets/LINE_Brand_icon.png' ) . '" alt="" width="30" height="30"><strong>LINE</strong><span class="lwfl-pro-badge">Pro</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></aside>';
 		}
 		echo '<p class="description">' . esc_html__( 'Existing members can verify their email once to connect a social account automatically.', 'lw-fast-login' ) . '</p>';
 		self::section_end();
 		$placements = Settings::placements();
 		if ( ! Support::woo() ) { $placements = array_intersect_key( $placements, array( 'wp_login' => true ) ); }
+		$menus = wp_get_nav_menus();
+		if ( ! is_array( $menus ) ) { $menus = array(); }
+		$woostify = Support::woo() && ( function_exists( 'woostify_sidebar_menu_action' ) || 'woostify' === get_template() );
+		$target = Settings::menu_id();
+		if ( ! $target ) { $target = $woostify && Settings::placement( 'mobile_menu' ) ? 'woostify' : ''; }
+		$placements['mobile_menu'] = 'woostify' === $target || in_array( $target, wp_list_pluck( $menus, 'term_id' ), true );
 		$selected_count = count( array_filter( $placements ) );
 		self::section_start( 'lwfl-placements', __( 'Display locations', 'lw-fast-login' ), sprintf(
 				/* translators: %d: number of enabled login locations. */
-				__( '%d locations selected', 'lw-fast-login' ), $selected_count ), $selected_count > 0 ? __( 'Choose locations', 'lw-fast-login' ) : __( 'Setup needed', 'lw-fast-login' ), $selected_count > 0, false, 'placements' );
+				__( '%d locations selected', 'lw-fast-login' ), $selected_count ), $selected_count > 0 ? __( 'Choose locations', 'lw-fast-login' ) : __( 'Setup needed', 'lw-fast-login' ), false, false, 'placements' );
 		if ( Support::woo() ) {
 			echo '<div class="lwfl-place-group"><h4>' . esc_html__( 'WooCommerce · My Account', 'lw-fast-login' ) . '</h4>';
 			self::placement_control( 'my_account', __( 'WooCommerce My Account login page', 'lw-fast-login' ) );
@@ -169,20 +173,32 @@ final class Admin {
 			echo '<p class="description">' . esc_html__( 'Choose one placement for classic checkout: the expanded login form or the separate notice. Block checkout uses its own login prompt setting.', 'lw-fast-login' ) . '</p>';
 			if ( Settings::placement( 'checkout_form' ) && 'yes' !== get_option( 'woocommerce_enable_checkout_login_reminder' ) ) { echo '<p class="lwfl-warning">' . esc_html__( 'The WooCommerce checkout login reminder is off, so customers may be unable to expand the login form.', 'lw-fast-login' ) . '</p>'; }
 			echo '</div>';
-			echo '<div class="lwfl-place-group"><h4>' . esc_html__( 'WooCommerce · Mobile menu', 'lw-fast-login' ) . '</h4>';
-			self::placement_control( 'mobile_menu', __( 'Below “Log in or register” in the Woostify sidebar', 'lw-fast-login' ) );
-			echo '<p class="description">' . esc_html__( 'Shows enabled social providers. The original link still opens email login and registration.', 'lw-fast-login' ) . '</p>';
-			self::mobile_design_settings();
-			echo '</div>';
 		} else {
 			echo '<input type="hidden" name="lwfl_settings[automatic]" value="' . esc_attr( Settings::automatic() ? '1' : '0' ) . '">';
 		}
+		echo '<div class="lwfl-place-group"><h4><label for="lwfl-menu-target">' . esc_html__( 'Mobile menu', 'lw-fast-login' ) . '</label></h4>';
+		echo '<select id="lwfl-menu-target" name="lwfl_settings[menu_target]"><option value="">' . esc_html__( 'No automatic placement', 'lw-fast-login' ) . '</option>';
+		if ( $woostify ) {
+			echo '<option value="woostify"' . selected( $target, 'woostify', false ) . '>' . esc_html__( 'Below “Log in or register” in the Woostify sidebar', 'lw-fast-login' ) . '</option>';
+		}
+		foreach ( $menus as $menu ) {
+			echo '<option value="' . esc_attr( $menu->term_id ) . '"' . selected( $target, $menu->term_id, false ) . '>' . esc_html( $menu->name ) . '</option>';
+		}
+		echo '</select><p class="description">' . esc_html__( 'Choose a classic WordPress menu to show icons at the end on screens up to 1024px wide.', 'lw-fast-login' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'For a custom location, use this shortcode at any screen width:', 'lw-fast-login' ) . ' <code>[lw_fast_login view="icons"]</code></p>';
+		self::mobile_design_settings();
+		echo '</div>';
 		echo '<div class="lwfl-place-group"><h4>' . esc_html__( 'WordPress', 'lw-fast-login' ) . '</h4>';
 		self::placement_control( 'wp_login', __( 'WordPress login and registration pages', 'lw-fast-login' ) );
 		echo '</div><div class="lwfl-place-group"><h4>' . esc_html__( 'Custom pages and page builders', 'lw-fast-login' ) . '</h4><p>' . esc_html__( 'Full login area:', 'lw-fast-login' ) . ' <code>[lw_fast_login]</code></p><p>' . esc_html__( 'Social buttons only:', 'lw-fast-login' ) . ' <code>[lw_fast_login view="social"]</code></p><p class="description">' . esc_html__( 'Paste the shortcode into a Shortcode block or widget in your page builder. Place the full login area outside any existing form. Custom widgets that use neither shortcodes nor WooCommerce hooks need a separate integration.', 'lw-fast-login' ) . '</p></div>';
 		self::section_end();
 		self::button_settings();
 		self::captcha_status();
+		if ( has_action( 'lwfl_pixel_settings' ) ) {
+			do_action( 'lwfl_pixel_settings' );
+		} else {
+			echo '<aside id="lwfl-pixels" class="lwfl-setting lwfl-pro-notice"><span class="lwfl-row-icon" aria-hidden="true"></span><strong>' . esc_html__( 'Meta pixel integration', 'lw-fast-login' ) . '</strong><span class="lwfl-pro-badge">Pro</span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></aside>';
+		}
 		echo '</div>';
 		if ( ! Support::woo() ) { echo '<div class="lwfl-standalone-save">'; submit_button( __( 'Save settings', 'lw-fast-login' ) ); echo '</div>'; }
 		echo '</div>';
@@ -192,8 +208,10 @@ final class Admin {
 	public static function reports(): void {
 		if ( ! current_user_can( 'manage_options' ) ) { return; }
 		echo '<div class="lwfl-reports">';
-		self::statistics();
-		self::diagnostics();
+		$totals = LoginStats::totals();
+		$report = apply_filters( 'lwfl_login_report', array(), $totals );
+		self::statistics( $totals, $report );
+		self::diagnostics( $report['checks'] ?? array() );
 		echo '</div>';
 	}
 	public static function catalog(): void {
@@ -203,10 +221,10 @@ final class Admin {
 		include LWFL_DIR . 'templates/admin-catalog.php';
 		echo '<footer class="lwfl-settings-footer"><div>' . esc_html__( 'Need help? Email support:', 'lw-fast-login' ) . ' <a href="mailto:info@lovewoo.tw">info@lovewoo.tw</a></div><div>' . esc_html__( 'For WordPress and WooCommerce member login. Checkout displays a sign-in prompt only.', 'lw-fast-login' ) . '</div><div>Copyright © LoveWoo. All rights reserved.</div></footer>';
 	}
-	private static function section_start( string $id, string $title, string $summary, string $badge, bool $ready, bool $open = false, string $summary_key = '' ): void {
+	public static function section_start( string $id, string $title, string $summary, string $badge, bool $ready, bool $open = false, string $summary_key = '' ): void {
 		echo '<details id="' . esc_attr( $id ) . '" class="lwfl-setting"' . ( $open ? ' open' : '' ) . '><summary><span class="lwfl-row-icon' . ( $ready ? ' is-ready' : '' ) . '" aria-hidden="true"></span><span class="lwfl-row-main"><strong>' . esc_html( $title ) . '</strong><small' . ( $summary_key ? ' data-lwfl-summary="' . esc_attr( $summary_key ) . '"' : '' ) . '>' . esc_html( $summary ) . '</small></span><span class="lwfl-row-badge">' . esc_html( $badge ) . '</span><span class="lwfl-row-chevron" aria-hidden="true"></span></summary><div class="lwfl-setting-body">';
 	}
-	private static function section_end(): void { echo '</div></details>'; }
+	public static function section_end(): void { echo '</div></details>'; }
 	private static function placement_control( string $name, string $label ): void {
 		echo '<label class="lwfl-check"><input type="hidden" name="lwfl_settings[placements][' . esc_attr( $name ) . ']" value="0"><input type="checkbox" name="lwfl_settings[placements][' . esc_attr( $name ) . ']" value="1" ' . checked( Settings::placement( $name ), true, false ) . '> ' . esc_html( $label ) . '</label>';
 	}
@@ -215,7 +233,7 @@ final class Admin {
 			'square-outline' => __( 'Square · Outline', 'lw-fast-login' ),
 			'square-solid' => __( 'Square · Solid', 'lw-fast-login' ),
 		);
-		echo '<fieldset class="lwfl-mobile-design"><legend>' . esc_html__( 'Mobile menu button style', 'lw-fast-login' ) . '</legend><p class="description">' . esc_html__( 'Enabled social providers appear side by side in the mobile menu. Assistive technology reads the button labels.', 'lw-fast-login' ) . '</p><div class="lwfl-mobile-design-options">';
+		echo '<fieldset class="lwfl-mobile-design"><legend>' . esc_html__( 'Mobile menu button style', 'lw-fast-login' ) . '</legend><p class="description">' . esc_html__( 'The menu and icon shortcode share this style. Screen readers announce each button label.', 'lw-fast-login' ) . '</p><div class="lwfl-mobile-design-options">';
 		foreach ( $choices as $design => $label ) {
 			$solid = str_ends_with( $design, '-solid' );
 			echo '<label class="lwfl-mobile-design-option"><input type="radio" name="lwfl_settings[mobile_design]" value="' . esc_attr( $design ) . '" ' . checked( Settings::mobile_design(), $design, false ) . '><span class="lwfl-mobile-design-card"><strong>' . esc_html( $label ) . '</strong><span class="lwfl-mobile-design-sample">';
@@ -250,25 +268,41 @@ final class Admin {
 		echo '</div></div>';
 		self::section_end();
 	}
-	private static function statistics(): void {
-		$totals = LoginStats::totals();
+	private static function statistics( ?array $totals, array $report ): void {
 		$summary = null === $totals
 			? __( 'Statistics are unavailable. Check database permissions.', 'lw-fast-login' )
 			: sprintf(
 				/* translators: %s: formatted number of successful sign-ins. */
 				__( 'Successful sign-ins in the last 30 days: %s', 'lw-fast-login' ), number_format_i18n( array_sum( $totals ) ) );
 		echo '<details id="lwfl-statistics"><summary>' . esc_html__( 'Login statistics', 'lw-fast-login' ) . '</summary><p>' . esc_html( $summary ) . '</p>';
-		if ( null !== $totals ) {
-			echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Login method', 'lw-fast-login' ) . '</th><th scope="col">' . esc_html__( 'Successful sign-ins', 'lw-fast-login' ) . '</th></tr></thead><tbody>';
-			foreach ( Settings::available() as $id => $service ) {
-				echo '<tr><th scope="row">' . esc_html( $service['name'] ) . '</th><td>' . esc_html( number_format_i18n( $totals[ $id ] ) ) . '</td></tr>';
+		if ( ! empty( $report['warning'] ) ) {
+			echo '<p role="status"><strong>' . esc_html( $report['warning'] ) . '</strong></p>';
+		}
+		if ( null !== $totals || isset( $report['members'] ) ) {
+			$columns = array();
+			if ( isset( $report['member_label'] ) ) {
+				$columns[ $report['member_label'] ] = $report['members'] ?? null;
 			}
-			echo '</tbody></table><p class="description">' . esc_html__( 'Counts include today and the preceding 29 days in the site time zone, starting from installation of this version. Only completed social sign-ins are counted.', 'lw-fast-login' ) . '</p>';
+			$columns[ $report['login_label'] ?? __( 'Successful sign-ins', 'lw-fast-login' ) ] = $totals;
+			echo '<table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Login method', 'lw-fast-login' ) . '</th>';
+			foreach ( array_keys( $columns ) as $heading ) {
+				echo '<th scope="col">' . esc_html( $heading ) . '</th>';
+			}
+			echo '</tr></thead><tbody>';
+			foreach ( Settings::available() as $id => $service ) {
+				echo '<tr><th scope="row">' . esc_html( $service['name'] ) . '</th>';
+				foreach ( $columns as $values ) {
+					echo '<td>' . ( null === $values ? '&mdash;' : esc_html( number_format_i18n( $values[ $id ] ?? 0 ) ) ) . '</td>';
+				}
+				echo '</tr>';
+			}
+			$note = $report['note'] ?? __( 'Counts include today and the preceding 29 days in the site time zone, starting from installation of this version. Only completed social sign-ins are counted.', 'lw-fast-login' );
+			echo '</tbody></table><p class="description">' . esc_html( $note ) . '</p>';
 		}
 		echo '</details>';
 	}
 
-	private static function diagnostics(): void {
+	private static function diagnostics( array $report_checks ): void {
 		$https = is_ssl() && 'https' === wp_parse_url( home_url( '/' ), PHP_URL_SCHEME );
 		$crypto = function_exists( 'openssl_encrypt' ) && function_exists( 'openssl_decrypt' ) && function_exists( 'openssl_verify' );
 		$checks = array(
@@ -298,6 +332,7 @@ final class Admin {
 			$status = $captcha_ok ? __( 'Current keys passed the test', 'lw-fast-login' ) : __( 'Save both keys under Human verification and run a successful test.', 'lw-fast-login' );
 		}
 		$checks[] = array( 'Cloudflare Turnstile', $status, $config['enabled'] && ! $captcha_ok );
+		$checks = apply_filters( 'lwfl_diagnostic_checks', array_merge( $checks, $report_checks ) );
 		$issues = count( array_filter( array_column( $checks, 2 ) ) );
 		$summary = $issues ? sprintf(
 				/* translators: %d: number of settings that need attention. */
@@ -354,10 +389,9 @@ final class Admin {
 		}
 		$labels['email'] = Settings::button_label( 'email', Support::registration_open() ? __( 'Use email to sign in or register', 'lw-fast-login' ) : __( 'Sign in with email', 'lw-fast-login' ) );
 		echo '<aside class="lwfl-live-preview" aria-label="' . esc_attr__( 'Live settings preview', 'lw-fast-login' ) . '"><div class="lwfl-preview-heading"><h3>' . esc_html__( 'Live preview', 'lw-fast-login' ) . '</h3><span>' . esc_html__( 'Synced with settings', 'lw-fast-login' ) . '</span></div><p>' . esc_html__( 'Change the button design, labels, or mobile menu style to see the result.', 'lw-fast-login' ) . '</p>';
-		if ( Support::woo() ) {
-			echo '<div class="lwfl-preview-tabs" role="tablist" aria-label="' . esc_attr__( 'Preview location', 'lw-fast-login' ) . '"><button id="lwfl-preview-tab-account" type="button" role="tab" aria-selected="true" aria-controls="lwfl-preview-account" tabindex="0" data-lwfl-preview-tab="account">' . esc_html__( 'My Account', 'lw-fast-login' ) . '</button><button id="lwfl-preview-tab-mobile" type="button" role="tab" aria-selected="false" aria-controls="lwfl-preview-mobile" tabindex="-1" data-lwfl-preview-tab="mobile">' . esc_html__( 'Mobile menu', 'lw-fast-login' ) . '</button></div>';
-		}
-		echo '<div id="lwfl-preview-account" class="lwfl-preview-account" data-lwfl-preview-style="' . esc_attr( Settings::button_style() ) . '" role="' . ( Support::woo() ? 'tabpanel" aria-labelledby="lwfl-preview-tab-account' : 'region" aria-label="' . esc_attr__( 'My Account preview', 'lw-fast-login' ) ) . '"><h4>' . esc_html__( 'Sign in / Register', 'lw-fast-login' ) . '</h4><p>' . esc_html__( 'Choose how to continue.', 'lw-fast-login' ) . '</p>';
+		echo '<div class="lwfl-preview-tabs" role="tablist" aria-label="' . esc_attr__( 'Preview location', 'lw-fast-login' ) . '"><button id="lwfl-preview-tab-account" type="button" role="tab" aria-selected="true" aria-controls="lwfl-preview-account" tabindex="0" data-lwfl-preview-tab="account">' . ( Support::woo() ? esc_html__( 'My Account', 'lw-fast-login' ) : esc_html__( 'Sign in / Register', 'lw-fast-login' ) ) . '</button><button id="lwfl-preview-tab-mobile" type="button" role="tab" aria-selected="false" aria-controls="lwfl-preview-mobile" tabindex="-1" data-lwfl-preview-tab="mobile">' . esc_html__( 'Mobile menu', 'lw-fast-login' ) . '</button></div>';
+
+		echo '<div id="lwfl-preview-account" class="lwfl-preview-account" data-lwfl-preview-style="' . esc_attr( Settings::button_style() ) . '" role="tabpanel" aria-labelledby="lwfl-preview-tab-account"><h4>' . esc_html__( 'Sign in / Register', 'lw-fast-login' ) . '</h4><p>' . esc_html__( 'Choose how to continue.', 'lw-fast-login' ) . '</p>';
 		foreach ( $ready as $provider ) {
 			$def = Settings::available()[ $provider ];
 			echo '<div class="lwfl-preview-social is-' . esc_attr( $provider ) . '"><img class="lwfl-preview-outline-icon" src="' . esc_url( Settings::icon_url( $def ) ) . '" alt="" width="20" height="20"><span class="lwfl-preview-solid-icon" aria-hidden="true">';
@@ -367,20 +401,19 @@ final class Admin {
 		}
 		if ( ! $ready ) { echo '<p class="lwfl-preview-empty">' . esc_html__( 'Social providers have not been verified and enabled.', 'lw-fast-login' ) . '</p>'; }
 		echo '<div class="lwfl-preview-email" data-lwfl-preview-label="email">' . esc_html( $labels['email'] ) . '</div></div>';
-		if ( Support::woo() ) {
-			echo '<div id="lwfl-preview-mobile" class="lwfl-preview-mobile" data-lwfl-preview-mobile="' . esc_attr( Settings::mobile_design() ) . '" role="tabpanel" aria-labelledby="lwfl-preview-tab-mobile" hidden><div class="lwfl-preview-mobile-head">' . esc_html__( 'Mobile menu', 'lw-fast-login' ) . '<span aria-hidden="true">×</span></div><div class="lwfl-preview-mobile-row">' . esc_html__( 'Member sign-in / registration', 'lw-fast-login' ) . '<span aria-hidden="true">›</span></div><div class="lwfl-preview-mobile-icons">';
-			foreach ( $ready as $provider ) {
-				$def = Settings::available()[ $provider ];
-				echo '<span class="lwfl-preview-square is-' . esc_attr( $provider ) . '" aria-label="' . esc_attr( $def['name'] ) . '">';
-				if ( ! empty( $def['solid_icon_url'] ) ) {
-					echo '<img class="lwfl-preview-mobile-outline-icon" src="' . esc_url( Settings::icon_url( $def ) ) . '" alt="" width="24" height="24"><img class="lwfl-preview-mobile-solid-icon" src="' . esc_url( Settings::icon_url( $def, true ) ) . '" alt="" width="24" height="24">';
-				} else {
-					echo '<img src="' . esc_url( Settings::icon_url( $def ) ) . '" alt="" width="24" height="24">';
-				}
-				echo '</span>';
+		echo '<div id="lwfl-preview-mobile" class="lwfl-preview-mobile" data-lwfl-preview-mobile="' . esc_attr( Settings::mobile_design() ) . '" role="tabpanel" aria-labelledby="lwfl-preview-tab-mobile" hidden><div class="lwfl-preview-mobile-head">' . esc_html__( 'Mobile menu', 'lw-fast-login' ) . '<span aria-hidden="true">×</span></div><div class="lwfl-preview-mobile-row">' . esc_html__( 'Member sign-in / registration', 'lw-fast-login' ) . '<span aria-hidden="true">›</span></div><div class="lwfl-preview-mobile-icons">';
+		foreach ( $ready as $provider ) {
+			$def = Settings::available()[ $provider ];
+			echo '<span class="lwfl-preview-square is-' . esc_attr( $provider ) . '" aria-label="' . esc_attr( $def['name'] ) . '">';
+			if ( ! empty( $def['solid_icon_url'] ) ) {
+				echo '<img class="lwfl-preview-mobile-outline-icon" src="' . esc_url( Settings::icon_url( $def ) ) . '" alt="" width="24" height="24"><img class="lwfl-preview-mobile-solid-icon" src="' . esc_url( Settings::icon_url( $def, true ) ) . '" alt="" width="24" height="24">';
+			} else {
+				echo '<img src="' . esc_url( Settings::icon_url( $def ) ) . '" alt="" width="24" height="24">';
 			}
-			echo '</div></div>';
+			echo '</span>';
 		}
+		echo '</div></div>';
+
 		echo '<p class="lwfl-preview-note">' . esc_html__( 'Social buttons appear for verified and enabled providers. Save settings to apply changes. This preview does not send login requests.', 'lw-fast-login' ) . '</p></aside>';
 	}
 	private static function turnstile_test_controls( array $config ): void {
@@ -399,7 +432,7 @@ final class Admin {
 		}
 		echo '</div>';
 	}
-	public static function delete_user( int $id ): void { global $wpdb; $wpdb->delete( Store::table(), array( 'user_id' => $id ), array( '%d' ) ); }
+	public static function delete_user( int $id ): void { global $wpdb; $wpdb->delete( Store::table(), array( 'user_id' => $id ), array( '%d' ) ); do_action( 'lwfl_user_erased', $id ); }
 	public static function export_data( string $email ): array {
 		$user = get_user_by( 'email', $email ); $items = array();
 		if ( $user ) { foreach ( Store::for_user( $user->ID ) as $row ) { $items[] = array( 'group_id' => 'lwfl', 'group_label' => 'LW fast login', 'item_id' => 'lwfl-' . $row['identity_key'], 'data' => array( array( 'name' => __( 'Login provider', 'lw-fast-login' ), 'value' => $row['provider'] ), array( 'name' => __( 'Provider user ID', 'lw-fast-login' ), 'value' => $row['subject'] ), array( 'name' => __( 'Connection time (UTC)', 'lw-fast-login' ), 'value' => $row['created_at'] ) ) ); } }

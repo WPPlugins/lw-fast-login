@@ -99,31 +99,35 @@
   background:transparent
 }
 .lwfl .lwfl-google.lwfl-choice--solid img { background:#fff; border-radius:3px }
-.sidebar-menu .lwfl-mobile-menu {
-  padding:12px 20px 22px
+@media (min-width:1025px) {
+  li.lwfl-menu-item { display:none!important }
 }
-.sidebar-menu .lwfl-mobile-menu .lwfl-choices {
-  display:grid;
-  grid-auto-flow:column;
-  grid-auto-columns:52px;
+.lwfl.lwfl-mobile-menu { min-width:0; padding:8px 0 }
+.sidebar-menu .lwfl.lwfl-mobile-menu { padding:12px 20px 22px }
+.lwfl.lwfl-mobile-menu .lwfl-choices {
+  display:flex;
+  flex-flow:row wrap;
   width:max-content;
   max-width:100%;
   gap:8px
 }
-.sidebar-menu .lwfl-mobile-menu .lwfl-choice {
-  width:100%;
+.lwfl.lwfl-mobile-menu .lwfl-choices .lwfl-choice {
+  display:flex;
+  flex:0 0 52px;
+  width:52px;
   height:52px;
   min-height:52px;
   padding:0;
   border-radius:8px
 }
-.sidebar-menu .lwfl-mobile-menu .lwfl-choice img {
+.lwfl.lwfl-mobile-menu .lwfl-choice img {
   position:static;
+  margin:0;
   transform:none;
   width:27px;
   height:27px
 }
-.sidebar-menu .lwfl-mobile-menu .lwfl-choice span {
+.lwfl.lwfl-mobile-menu .lwfl-choice span {
   position:absolute;
   width:1px;
   height:1px;

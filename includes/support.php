@@ -98,6 +98,11 @@ final class Settings {
 	}
 	public static function automatic(): bool { return (bool) ( self::all()['automatic'] ?? true ); }
 	public static function button_style(): string { return 'solid' === ( self::all()['button_style'] ?? '' ) ? 'solid' : 'classic'; }
+	/** A positive term ID selects a classic menu. Otherwise retain the original sidebar switch. */
+	public static function menu_id(): int {
+		$id = self::all()['menu_id'] ?? 0;
+		return is_int( $id ) && $id > 0 ? $id : 0;
+	}
 	public static function mobile_design(): string {
 		$design = self::all()['mobile_design'] ?? 'square-solid';
 		return in_array( $design, array( 'square-outline', 'square-solid' ), true ) ? $design : 'square-solid';
@@ -115,7 +120,7 @@ final class Settings {
 		return $defaults;
 	}
 	public static function placement( string $name ): bool { return self::placements()[ $name ] ?? false; }
-	private static function setting_checked( $value ): bool {
+	public static function setting_checked( $value ): bool {
 		return in_array( $value, array( true, 1, '1' ), true );
 	}
 
@@ -126,6 +131,14 @@ final class Settings {
 		$requested = isset( $input['placements'] ) && is_array( $input['placements'] ) ? $input['placements'] : array();
 		foreach ( $placements as $name => $enabled ) { if ( array_key_exists( $name, $requested ) ) { $placements[ $name ] = self::setting_checked( $requested[ $name ] ); } }
 		$out = array( 'automatic' => self::setting_checked( $input['automatic'] ?? null ), 'placements' => $placements );
+		$out['menu_id'] = self::menu_id();
+		if ( array_key_exists( 'menu_target', $input ) ) {
+			$target = $input['menu_target'];
+			$out['placements']['mobile_menu'] = 'woostify' === $target && Support::woo();
+			$id = is_string( $target ) && preg_match( '/^[1-9][0-9]*$/D', $target ) ? (int) $target : 0;
+			$menu = $id && (string) $id === $target ? get_term( $id, 'nav_menu' ) : null;
+			$out['menu_id'] = $menu instanceof \WP_Term ? $id : 0;
+		}
 		$style = $input['button_style'] ?? ( $old['button_style'] ?? 'classic' );
 		$out['button_style'] = 'solid' === $style ? 'solid' : 'classic';
 		$mobile_design = $input['mobile_design'] ?? ( $old['mobile_design'] ?? 'square-solid' );
@@ -166,6 +179,7 @@ final class Settings {
 		$secret = isset( $captcha['secret'] ) && is_string( $captcha['secret'] ) ? trim( $captcha['secret'] ) : '';
 		if ( '' !== $secret && strlen( $secret ) <= 255 ) { $stored = Support::crypto( $secret ); }
 		$out['turnstile'] = array( 'site_key' => $site_key, 'secret' => $stored, 'enabled' => self::setting_checked( $captcha['enabled'] ?? null ) && '' !== $site_key && '' !== $stored );
-		return $out;
+		$extra = apply_filters( 'lwfl_extra_settings', array(), $input['pixel'] ?? null, $out['facebook']['id'] ?? '' );
+		return $out + $extra;
 	}
 }
